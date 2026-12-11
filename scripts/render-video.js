@@ -240,16 +240,24 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   await Promise.all(pendingWrites);
   console.log(`captured ${frameCount} frames, wall ${((stopWall - resumeWall) / 1000).toFixed(0)}s`);
 
-  // ---- pull audio ----
-  const b64 = await page.evaluate(async () => {
-    const blob = new Blob(window.__pt.chunks || [], { type: 'audio/webm' });
-    const buf = await blob.arrayBuffer();
-    const u8 = new Uint8Array(buf);
-    let s = '';
-    for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000));
-    return btoa(s);
-  });
-  fs.writeFileSync(audioFile, Buffer.from(b64, 'base64'));
+  // ---- pull audio (in slices: a full-song webm can exceed CDP message limits) ----
+  const blobSize = await page.evaluate(() => new Blob(window.__pt.chunks || []).size);
+  const SLICE = 4 * 1024 * 1024;
+  const parts = [];
+  for (let off = 0; off < blobSize; off += SLICE) {
+    const b64 = await page.evaluate(async ([o, l]) => {
+      const blob = new Blob(window.__pt.chunks || []);
+      const buf = await blob.slice(o, o + l).arrayBuffer();
+      const u8 = new Uint8Array(buf);
+      let s = '';
+      for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000));
+      return btoa(s);
+    }, [off, SLICE]);
+    parts.push(Buffer.from(b64, 'base64'));
+    process.stderr.write(`\raudio ${Math.min(100, Math.round((off / blobSize) * 100))}%`);
+  }
+  console.log('');
+  fs.writeFileSync(audioFile, Buffer.concat(parts));
   console.log('audio bytes:', fs.statSync(audioFile).size);
 
   await browser.close();
