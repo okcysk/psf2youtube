@@ -8,11 +8,15 @@ const API_KEY = process.env.BUFFER_API_KEY;
 const CHANNEL_ID = process.env.BUFFER_CHANNEL_ID || '';
 if (!API_KEY) { console.error('set BUFFER_API_KEY'); process.exit(1); }
 
-const textFile = process.argv[2];
-if (!textFile) { console.error('usage: node scripts/post-buffer.js <textfile>'); process.exit(1); }
-let text = fs.readFileSync(textFile, 'utf8').trim();
-// X free accounts: 280 UTF-16 code units (Buffer counts the same way)
-if (text.length > 280) text = text.slice(0, 277) + '...';
+const LIST_ONLY = process.argv.includes('--channels');
+const textFile = process.argv.find((a) => !a.startsWith('-') && a !== process.argv[1] && a !== process.argv[0]);
+if (!LIST_ONLY && !textFile) { console.error('usage: node scripts/post-buffer.js <textfile> [--channels]'); process.exit(1); }
+let text = '';
+if (textFile) {
+  text = fs.readFileSync(textFile, 'utf8').trim();
+  // X free accounts: 280 UTF-16 code units (Buffer counts the same way)
+  if (text.length > 280) text = text.slice(0, 277) + '...';
+}
 
 const gql = async (query) => {
   const res = await fetch('https://api.buffer.com', {
@@ -52,6 +56,7 @@ const q = (s) => JSON.stringify(s);
   }
   if (!channel) throw new Error('no Buffer channel found');
   console.error('channel:', channel.name, channel.service, channel.id);
+  if (LIST_ONLY) { console.log(JSON.stringify({ channels }, null, 2)); return; }
 
   const d3 = await gql(
     `mutation CreatePost { createPost(input: {
