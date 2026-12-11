@@ -9,8 +9,9 @@ const CHANNEL_ID = process.env.BUFFER_CHANNEL_ID || '';
 if (!API_KEY) { console.error('set BUFFER_API_KEY'); process.exit(1); }
 
 const LIST_ONLY = process.argv.includes('--channels');
+const DRAFT = process.argv.includes('--draft');   // save as draft instead of posting
 const textFile = process.argv.find((a) => !a.startsWith('-') && a !== process.argv[1] && a !== process.argv[0]);
-if (!LIST_ONLY && !textFile) { console.error('usage: node scripts/post-buffer.js <textfile> [--channels]'); process.exit(1); }
+if (!LIST_ONLY && !textFile) { console.error('usage: node scripts/post-buffer.js <textfile> [--channels] [--draft]'); process.exit(1); }
 let text = '';
 if (textFile) {
   text = fs.readFileSync(textFile, 'utf8').trim();
@@ -63,7 +64,8 @@ const q = (s) => JSON.stringify(s);
       text: ${q(text)},
       channelId: ${q(channel.id)},
       schedulingType: automatic,
-      mode: shareNow
+      mode: shareNow,
+      saveToDraft: ${DRAFT}
     }) {
       ... on PostActionSuccess { post { id text dueAt status } }
       ... on MutationError { message }
