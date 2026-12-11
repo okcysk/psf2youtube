@@ -142,8 +142,10 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     const full = Math.max(document.body.scrollHeight, document.documentElement.scrollHeight);
     return Math.min(2000, Math.max(720, Math.ceil((bottom || full) + 8)));
   });
-  await page.setViewportSize({ width: 1280, height: pageH });
-  console.log('viewport height:', pageH);
+  // libx264/yuv420p requires even dimensions
+  const evenH = pageH + (pageH % 2);
+  await page.setViewportSize({ width: 1280, height: evenH });
+  console.log('viewport height:', evenH);
 
   const pre = await page.evaluate(() => ({
     elapsed: document.getElementById('elapsed').textContent,
@@ -198,7 +200,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     cdp.send('Page.screencastFrameAck', { sessionId: ev.sessionId }).catch(() => {});
   });
   await cdp.send('Page.startScreencast', {
-    format: 'jpeg', quality: 75, maxWidth: 1280, maxHeight: pageH, everyNthFrame: 2,
+    format: 'jpeg', quality: 75, maxWidth: 1280, maxHeight: evenH, everyNthFrame: 2,
   });
   await sleep(500);
 
