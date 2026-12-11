@@ -138,7 +138,7 @@ function xText(meta, ytUrl, ep) {
         const up = spawnSync(process.execPath, [path.join('scripts', 'upload-youtube.js'), mp4, ytTitle(meta, ep), descFile], { cwd: ROOT, encoding: 'utf8' });
         if (up.status === 0) {
           const line = up.stdout.trim().split('\n').pop();
-          ytUrl = JSON.parse(line).url;
+          ytUrl = JSON.parse(line.slice(line.indexOf('{'))).url;
         } else console.error('youtube upload failed:', up.stderr || up.stdout);
       } catch (e) { console.error('youtube upload failed:', e.message); }
       if (!ytUrl) { console.error('YouTube upload failed - aborting without advancing state'); process.exit(1); }
