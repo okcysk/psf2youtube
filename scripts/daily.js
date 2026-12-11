@@ -70,10 +70,13 @@ function ytTitle(meta, ep) {
 
 function description(meta, ep) {
   return [
-    postBody(meta, ep),
+    `🎧 今日のゲーム音楽・パート別に聴いてみた #${ep}`,
+    `🎧 Webプレイヤー: ${PLAYER_URL_JA}`,
     '',
-    '🎧 Webプレイヤー',
-    PLAYER_URL_JA,
+    `今日は${meta.game}から${meta.title}！`,
+    '',
+    '普段はひとつの曲として聴いている音楽も、パートごとに聴くと新しい発見があります。',
+    'あなたはどのパートが好きですか？',
     '',
     HASHTAGS,
   ].join('\n');
