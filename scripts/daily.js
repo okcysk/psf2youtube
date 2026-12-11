@@ -51,7 +51,7 @@ function metaOf(file) {
 }
 
 const PLAYER_URL = 'https://apoplexy-yyyy.github.io/spcWebPlayer/psf.html';
-const PLAYER_URL_JA = 'https://apoplexy-yyyy.github.io/spcWebPlayer/?lang=ja';
+const PLAYER_URL_JA = 'apoplexy-yyyy.github.io/spcWebPlayer/?lang=ja';
 const HASHTAGS = '#ゲーム音楽 #PSF #PlayStation #音源解析';
 
 function postBody(meta, ep) {
