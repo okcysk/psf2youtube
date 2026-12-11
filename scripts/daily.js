@@ -50,24 +50,51 @@ function metaOf(file) {
   return JSON.parse(fs.readFileSync(cachePath(file), 'utf8'));
 }
 
-function description(meta, ytUrl) {
+const PLAYER_URL = 'https://apoplexy-yyyy.github.io/spcWebPlayer/psf.html';
+const PLAYER_URL_JA = 'https://apoplexy-yyyy.github.io/spcWebPlayer/?lang=ja';
+const HASHTAGS = '#ゲーム音楽 #PSF #PlayStation #音源解析';
+
+function postBody(meta, ep) {
   return [
-    `${meta.title} — ${meta.game} (${meta.artist || 'Hitoshi Sakimoto'})`,
+    `🎧 今日のゲーム音楽・パート別に聴いてみた #${ep}`,
+    `今日は${meta.game}から${meta.title}！`,
     '',
-    `PSF Channel Player で再生: ループ=ゲームと同じループ / 切替=順番に / パターン=1 楽器ごと`,
-    `表示=曲全体のピアノロール（楽器ごと・重ねて表示）/ OFF の楽器は小さく鳴らす`,
-    `https://apoplexy-yyyy.github.io/spcWebPlayer/psf.html`,
-    ytUrl ? `\nYouTube: ${ytUrl}` : '',
-  ].filter((x) => x !== null).join('\n');
+    '普段はひとつの曲として聴いている音楽も、パートごとに聴くと新しい発見があります。',
+    'あなたはどのパートが好きですか？',
+  ].join('\n');
 }
 
-function xText(meta, ytUrl) {
-  const head = `${meta.title} — ${meta.game}（PSF Channel Player で1ループごとに楽器ソロ切替）`;
-  return ytUrl ? `${head}\n${ytUrl}` : head;
+function ytTitle(meta, ep) {
+  return `パート別に聴いてみた #${ep}｜${meta.title} - ${meta.game}`;
+}
+
+function description(meta, ep) {
+  return [
+    postBody(meta, ep),
+    '',
+    '🎧 Webプレイヤー',
+    PLAYER_URL_JA,
+    '',
+    HASHTAGS,
+  ].join('\n');
+}
+
+function xText(meta, ytUrl, ep) {
+  const head = [postBody(meta, ep), '', HASHTAGS].join('\n');
+  const video = `\n\n🎧動画\n${ytUrl || '(YouTube URL)'}`;
+  const player = `\n\n🎧webプレイヤー\n${PLAYER_URL}`;
+  // X free accounts: 280 UTF-16 code units. Drop the player block, then
+  // hashtags, if the full text would not fit.
+  let text = head + video + player;
+  if (text.length > 280) text = head + video;
+  if (text.length > 280) text = (head + video).replace(`\n\n${HASHTAGS}`, '');
+  if (text.length > 280) text = text.slice(0, 277) + '...';
+  return text;
 }
 
 (async () => {
   const state = loadState();
+  const ep = String(state.history.length + 1).padStart(3, '0');
   const posted = new Set(state.history.map((h) => h.file));
   const list = candidates().filter((f) => !posted.has(f));
   if (!list.length) { console.log('all songs posted'); return; }
@@ -94,10 +121,10 @@ function xText(meta, ytUrl) {
 
       // 3. YouTube
       const descFile = path.join(OUT_DIR, safe + '.desc.txt');
-      fs.writeFileSync(descFile, description(meta, ''));
+      fs.writeFileSync(descFile, description(meta, ep));
       let ytUrl = '';
       try {
-        const up = spawnSync(process.execPath, [path.join('scripts', 'upload-youtube.js'), mp4, `${meta.title} - ${meta.game} (PSF 1ループ楽器ソロ)`, descFile], { cwd: ROOT, encoding: 'utf8' });
+        const up = spawnSync(process.execPath, [path.join('scripts', 'upload-youtube.js'), mp4, ytTitle(meta, ep), descFile], { cwd: ROOT, encoding: 'utf8' });
         if (up.status === 0) {
           const line = up.stdout.trim().split('\n').pop();
           ytUrl = JSON.parse(line).url;
@@ -105,7 +132,7 @@ function xText(meta, ytUrl) {
       } catch (e) { console.error('youtube upload failed:', e.message); }
 
       // 4. X via Buffer (text + YouTube link, posted immediately)
-      fs.writeFileSync(path.join(OUT_DIR, safe + '.x.txt'), xText(meta, ytUrl));
+      fs.writeFileSync(path.join(OUT_DIR, safe + '.x.txt'), xText(meta, ytUrl, ep));
       let xOk = false;
       try {
         const xp = spawnSync(process.execPath, [path.join('scripts', 'post-buffer.js'), path.join(OUT_DIR, safe + '.x.txt')], { cwd: ROOT, encoding: 'utf8' });
