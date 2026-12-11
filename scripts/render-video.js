@@ -96,6 +96,12 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   });
   const context = await browser.newContext({ viewport: { width: 1280, height: 720 } });
   await context.addInitScript(INIT);
+  // block ads / analytics so no ad slot is rendered into the recording
+  const BLOCKED = /shinobi\.jp|googletagmanager|google-analytics|doubleclick|googlesyndication|adservice|ads-twitter|analytics\.twitter/i;
+  await context.route('**/*', (route) => {
+    if (BLOCKED.test(route.request().url())) return route.abort();
+    return route.continue();
+  });
   const page = await context.newPage();
   page.on('pageerror', (e) => console.error('[pageerror]', e.message));
 
@@ -110,6 +116,14 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   await page.click('#viewMix');                   // 重ねて表示
   const pressed = await page.getAttribute('#quietOff', 'aria-pressed');
   if (pressed !== 'true') await page.click('#quietOff'); // OFF を小さく鳴らす
+
+  // fit the whole page into the viewport so nothing is cut off
+  const pageH = await page.evaluate(() =>
+    Math.min(2000, Math.max(document.body.scrollHeight, document.documentElement.scrollHeight)));
+  if (pageH > 720) {
+    await page.setViewportSize({ width: 1280, height: pageH });
+    console.log('viewport resized to', pageH);
+  }
 
   await page.setInputFiles('#file', [meta.path, ...psflib]);
   console.log('files loaded, waiting for analysis...');
@@ -180,7 +194,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     cdp.send('Page.screencastFrameAck', { sessionId: ev.sessionId }).catch(() => {});
   });
   await cdp.send('Page.startScreencast', {
-    format: 'jpeg', quality: 75, maxWidth: 1280, maxHeight: 720, everyNthFrame: 2,
+    format: 'jpeg', quality: 75, maxWidth: 1280, maxHeight: pageH, everyNthFrame: 2,
   });
   await sleep(500);
 
