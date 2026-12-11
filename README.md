@@ -19,7 +19,7 @@ PSF Channel Player をヘッドレスブラウザで実際に動かして録画�
 - `scripts/render-video.js` — Playwright + CDP スクリーンキャストで画面収録し、MediaRecorder で実際の音声を取得して MP4 化
 - `scripts/render-audio.js` — Node 側で同条件の WAV をレンダリングする予備実装（現在は未使用）
 - `scripts/upload-youtube.js` — YouTube Data API v3 でアップロード
-- `scripts/post-x.js` — X API v2 で動画投稿（長すぎて拒否された場合はテキストのみで再投稿）
+- `scripts/post-buffer.js` — Buffer API 経由で X にテキスト投稿（YouTubeリンク付き、即時投稿）
 - `scripts/daily.js` — 次の未投稿曲を処理するオーケストレーション
 - `data/priority.txt` — 人気順の優先曲リスト（残りはトラック番号順）
 - `state.json` — 投稿済み履歴（GitHub Actions でコミットして永続化）
@@ -44,16 +44,12 @@ PSF Channel Player をヘッドレスブラウザで実際に動かして録画�
 
    ブラウザで okcysk@gmail.com を選んで認可するとトークンが表示されるので `YT_REFRESH_TOKEN` に登録
 
-**X（okcysk@gmail.com）**
+**X（Buffer経由、okcysk@gmail.comのXアカウントをBufferに接続済みであること）**
 
-1. [X Developer Portal](https://developer.x.com/) でアプリを作成（Read and Write 権限）
-2. Keys and tokens から以下を Secrets に登録:
-   - `X_API_KEY`（API Key / consumer key）
-   - `X_API_SECRET`（API Secret / consumer secret）
-   - `X_ACCESS_TOKEN`（Access Token）
-   - `X_ACCESS_SECRET`（Access Token Secret）
-
-注意: 無料アカウントは動画が 140 秒までの制限がある場合があります。その場合は自動的に「YouTube リンク付きテキスト」で投稿されます。
+1. [Buffer](https://buffer.com/) でアカウントを作成し、Xアカウントをチャンネルとして接続
+2. [API設定](https://publish.buffer.com/settings/api) で Personal Access Token を発行
+3. `BUFFER_API_KEY` を Secrets に登録
+4. （任意）`BUFFER_CHANNEL_ID` / `BUFFER_ORG_ID` — 未設定でも自動で最初のXチャンネルが選ばれます
 
 ### リポジトリ
 
@@ -73,7 +69,7 @@ node scripts/render-video.js "cache/137 Apoplexy (OST extended version).json" --
 
 # 投稿テスト
 node scripts/upload-youtube.js out/test.mp4 "テスト"
-node scripts/post-x.js out/test.mp4 <(echo "テスト投稿")
+node scripts/post-buffer.js <(echo "テスト投稿")
 
 # 1日分の処理（投稿は環境変数が必要）
 node scripts/daily.js --dry-run

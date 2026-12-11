@@ -104,20 +104,14 @@ function xText(meta, ytUrl) {
         } else console.error('youtube upload failed:', up.stderr || up.stdout);
       } catch (e) { console.error('youtube upload failed:', e.message); }
 
-      // 4. X (video + text; fall back to text+link if the tweet is rejected)
+      // 4. X via Buffer (text + YouTube link, posted immediately)
       fs.writeFileSync(path.join(OUT_DIR, safe + '.x.txt'), xText(meta, ytUrl));
       let xOk = false;
       try {
-        const xp = spawnSync(process.execPath, [path.join('scripts', 'post-x.js'), mp4, path.join(OUT_DIR, safe + '.x.txt')], { cwd: ROOT, encoding: 'utf8' });
+        const xp = spawnSync(process.execPath, [path.join('scripts', 'post-buffer.js'), path.join(OUT_DIR, safe + '.x.txt')], { cwd: ROOT, encoding: 'utf8' });
         xOk = xp.status === 0;
-        if (!xOk) console.error('x post failed:', (xp.stderr || xp.stdout || '').slice(-500));
-      } catch (e) { console.error('x post failed:', e.message); }
-      if (!xOk && ytUrl) {
-        // text-only fallback (e.g. video too long for the account)
-        const fb = spawnSync(process.execPath, [path.join('scripts', 'post-x.js'), '-', path.join(OUT_DIR, safe + '.x.txt')], { cwd: ROOT, encoding: 'utf8' });
-        xOk = fb.status === 0;
-        if (!xOk) console.error('x text fallback failed:', (fb.stderr || '').slice(-300));
-      }
+        if (!xOk) console.error('buffer post failed:', (xp.stderr || xp.stdout || '').slice(-500));
+      } catch (e) { console.error('buffer post failed:', e.message); }
 
       state.history.push({ date: new Date().toISOString().slice(0, 10), file, title: meta.title, yt: ytUrl, x: xOk });
       saveState(state);
