@@ -95,6 +95,17 @@ function xText(meta, ytUrl, ep) {
 (async () => {
   const state = loadState();
   const ep = String(state.history.length + 1).padStart(3, '0');
+
+  // retry X posts that failed on previous runs (text is stored in state)
+  for (const h of state.history.filter((h) => h.yt && h.x === false && h.xtext)) {
+    const tmp = path.join(OUT_DIR, '.retry-x.txt');
+    fs.mkdirSync(OUT_DIR, { recursive: true });
+    fs.writeFileSync(tmp, h.xtext);
+    const xp = spawnSync(process.execPath, [path.join('scripts', 'post-buffer.js'), tmp], { cwd: ROOT, encoding: 'utf8' });
+    if (xp.status === 0) { h.x = true; delete h.xtext; saveState(state); console.log(`retried X post for ${h.title}: ok`); }
+    else console.error(`X retry for ${h.title} failed again:`, (xp.stderr || '').slice(-300));
+  }
+
   const posted = new Set(state.history.map((h) => h.file));
   const list = candidates().filter((f) => !posted.has(f));
   if (!list.length) { console.log('all songs posted'); return; }
@@ -130,9 +141,11 @@ function xText(meta, ytUrl, ep) {
           ytUrl = JSON.parse(line).url;
         } else console.error('youtube upload failed:', up.stderr || up.stdout);
       } catch (e) { console.error('youtube upload failed:', e.message); }
+      if (!ytUrl) { console.error('YouTube upload failed - aborting without advancing state'); process.exit(1); }
 
       // 4. X via Buffer (text + YouTube link, posted immediately)
-      fs.writeFileSync(path.join(OUT_DIR, safe + '.x.txt'), xText(meta, ytUrl, ep));
+      const xtext = xText(meta, ytUrl, ep);
+      fs.writeFileSync(path.join(OUT_DIR, safe + '.x.txt'), xtext);
       let xOk = false;
       try {
         const xp = spawnSync(process.execPath, [path.join('scripts', 'post-buffer.js'), path.join(OUT_DIR, safe + '.x.txt')], { cwd: ROOT, encoding: 'utf8' });
@@ -140,7 +153,9 @@ function xText(meta, ytUrl, ep) {
         if (!xOk) console.error('buffer post failed:', (xp.stderr || xp.stdout || '').slice(-500));
       } catch (e) { console.error('buffer post failed:', e.message); }
 
-      state.history.push({ date: new Date().toISOString().slice(0, 10), file, title: meta.title, yt: ytUrl, x: xOk });
+      const entry = { date: new Date().toISOString().slice(0, 10), file, title: meta.title, yt: ytUrl, x: xOk };
+      if (!xOk) entry.xtext = xtext;   // retried at the start of the next run
+      state.history.push(entry);
       saveState(state);
       done = true;
       break;
