@@ -1,0 +1,132 @@
+// One daily job: pick the next unposted song, analyze, render video,
+// upload to YouTube, post to X, and advance state.json.
+//   node scripts/daily.js [--dry-run]
+'use strict';
+const fs = require('fs');
+const path = require('path');
+const { spawnSync } = require('child_process');
+
+const ROOT = path.resolve(__dirname, '..');
+const PSF_DIR = path.join(ROOT, 'psf', 'Final Fantasy Tactics (EMU).zophar');
+const STATE_FILE = path.join(ROOT, 'state.json');
+const PRIORITY_FILE = path.join(ROOT, 'data', 'priority.txt');
+const CACHE_DIR = path.join(ROOT, 'cache');
+const OUT_DIR = path.join(ROOT, 'out');
+const DRY = process.argv.includes('--dry-run');
+
+function loadState() {
+  try { return JSON.parse(fs.readFileSync(STATE_FILE, 'utf8')); }
+  catch { return { history: [] }; }
+}
+function saveState(s) { fs.writeFileSync(STATE_FILE, JSON.stringify(s, null, 2)); }
+
+// Ordered candidate list: priority titles first, then everything else by track number.
+function candidates() {
+  const files = fs.readdirSync(PSF_DIR).filter((f) => /\.psf$/i.test(f));
+  // match priority titles against the filename minus its leading track number
+  const strip = (f) => f.replace(/\.psf$/i, '').replace(/^\d+\s+/, '');
+  const byTitle = new Map(files.map((f) => [strip(f), f]));
+  const seen = new Set();
+  const out = [];
+  for (const line of fs.readFileSync(PRIORITY_FILE, 'utf8').split(/\r?\n/)) {
+    const t = line.trim();
+    if (t && byTitle.has(t)) { out.push(byTitle.get(t)); seen.add(strip(byTitle.get(t))); }
+  }
+  const rest = files.filter((f) => !seen.has(strip(f)))
+    .sort((a, b) => parseInt(a) - parseInt(b) || a.localeCompare(b, undefined, { numeric: true }));
+  return out.concat(rest);
+}
+
+function cachePath(file) {
+  return path.join(CACHE_DIR, file.replace(/\.psf$/i, '.json'));
+}
+
+function run(cmd, args, opts = {}) {
+  const r = spawnSync(cmd, args, { cwd: ROOT, stdio: 'inherit', env: process.env, ...opts });
+  if (r.status !== 0) throw new Error(`${cmd} ${args.join(' ')} failed (${r.status})`);
+}
+
+function metaOf(file) {
+  return JSON.parse(fs.readFileSync(cachePath(file), 'utf8'));
+}
+
+function description(meta, ytUrl) {
+  return [
+    `${meta.title} — ${meta.game} (${meta.artist || 'Hitoshi Sakimoto'})`,
+    '',
+    `PSF Channel Player で再生: ループ=ゲームと同じループ / 切替=順番に / パターン=1 楽器ごと`,
+    `表示=曲全体のピアノロール（楽器ごと・重ねて表示）/ OFF の楽器は小さく鳴らす`,
+    `https://apoplexy-yyyy.github.io/spcWebPlayer/psf.html`,
+    ytUrl ? `\nYouTube: ${ytUrl}` : '',
+  ].filter((x) => x !== null).join('\n');
+}
+
+function xText(meta, ytUrl) {
+  const head = `${meta.title} — ${meta.game}（PSF Channel Player で1ループごとに楽器ソロ切替）`;
+  return ytUrl ? `${head}\n${ytUrl}` : head;
+}
+
+(async () => {
+  const state = loadState();
+  const posted = new Set(state.history.map((h) => h.file));
+  const list = candidates().filter((f) => !posted.has(f));
+  if (!list.length) { console.log('all songs posted'); return; }
+
+  let done = false;
+  for (const file of list) {
+    const psf = path.join(PSF_DIR, file);
+    if (!fs.existsSync(psf)) continue;
+    console.log(`\n=== ${file} ===`);
+    try {
+      // 1. analyze (cache)
+      if (!fs.existsSync(cachePath(file))) {
+        run(process.execPath, [path.join('scripts', 'analyze.js'), psf, cachePath(file)]);
+      }
+      const meta = metaOf(file);
+      if (!meta.loop) { console.log('no loop -> skip'); continue; }
+
+      // 2. render video
+      const safe = file.replace(/\.psf$/i, '');
+      const mp4 = path.join(OUT_DIR, safe + '.mp4');
+      run(process.execPath, [path.join('scripts', 'render-video.js'), cachePath(file), '--out', mp4]);
+
+      if (DRY) { console.log('dry-run: would upload', mp4); done = true; break; }
+
+      // 3. YouTube
+      const descFile = path.join(OUT_DIR, safe + '.desc.txt');
+      fs.writeFileSync(descFile, description(meta, ''));
+      let ytUrl = '';
+      try {
+        const up = spawnSync(process.execPath, [path.join('scripts', 'upload-youtube.js'), mp4, `${meta.title} - ${meta.game} (PSF 1ループ楽器ソロ)`, descFile], { cwd: ROOT, encoding: 'utf8' });
+        if (up.status === 0) {
+          const line = up.stdout.trim().split('\n').pop();
+          ytUrl = JSON.parse(line).url;
+        } else console.error('youtube upload failed:', up.stderr || up.stdout);
+      } catch (e) { console.error('youtube upload failed:', e.message); }
+
+      // 4. X (video + text; fall back to text+link if the tweet is rejected)
+      fs.writeFileSync(path.join(OUT_DIR, safe + '.x.txt'), xText(meta, ytUrl));
+      let xOk = false;
+      try {
+        const xp = spawnSync(process.execPath, [path.join('scripts', 'post-x.js'), mp4, path.join(OUT_DIR, safe + '.x.txt')], { cwd: ROOT, encoding: 'utf8' });
+        xOk = xp.status === 0;
+        if (!xOk) console.error('x post failed:', (xp.stderr || xp.stdout || '').slice(-500));
+      } catch (e) { console.error('x post failed:', e.message); }
+      if (!xOk && ytUrl) {
+        // text-only fallback (e.g. video too long for the account)
+        const fb = spawnSync(process.execPath, [path.join('scripts', 'post-x.js'), '-', path.join(OUT_DIR, safe + '.x.txt')], { cwd: ROOT, encoding: 'utf8' });
+        xOk = fb.status === 0;
+        if (!xOk) console.error('x text fallback failed:', (fb.stderr || '').slice(-300));
+      }
+
+      state.history.push({ date: new Date().toISOString().slice(0, 10), file, title: meta.title, yt: ytUrl, x: xOk });
+      saveState(state);
+      done = true;
+      break;
+    } catch (e) {
+      console.error(`failed for ${file}:`, e.message);
+      // try the next song
+    }
+  }
+  if (!done) { console.error('no song could be processed'); process.exit(1); }
+})();
