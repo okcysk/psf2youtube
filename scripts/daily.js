@@ -83,16 +83,21 @@ function description(meta, ep) {
 }
 
 function xText(meta, ytUrl, ep) {
-  const head = [postBody(meta, ep), '', HASHTAGS].join('\n');
-  const video = `\n\n🎧動画\n${ytUrl || '(YouTube URL)'}`;
-  const player = `\n\n🎧webプレイヤー\n${PLAYER_URL}`;
-  // X free accounts: 280 UTF-16 code units. Drop the player block, then
-  // hashtags, if the full text would not fit.
-  let text = head + video + player;
-  if (text.length > 280) text = head + video;
-  if (text.length > 280) text = (head + video).replace(`\n\n${HASHTAGS}`, '');
-  if (text.length > 280) text = text.slice(0, 277) + '...';
-  return text;
+  const head = [
+    `🎧 今日のゲーム音楽・パート別に聴いてみた #${ep}`,
+    `今日は${meta.game}から${meta.title}！`,
+  ].join('\n');
+  return [
+    head,
+    '',
+    HASHTAGS,
+    '',
+    '🎧動画',
+    ytUrl || '(YouTube URL)',
+    '',
+    '🎧webプレイヤー',
+    PLAYER_URL,
+  ].join('\n');
 }
 
 (async () => {
