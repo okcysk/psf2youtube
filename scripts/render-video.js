@@ -28,6 +28,8 @@ const arg = (name, dflt) => {
 const metaFile = path.resolve(process.argv[2]);
 const meta = JSON.parse(fs.readFileSync(metaFile, 'utf8'));
 const cap = parseFloat(arg('cap', '0')) || Infinity;
+// YouTube API uploads from unverified apps are limited to 15 min; cap at 14 min.
+const maxSec = parseFloat(arg('maxsec', '840'));
 const outFile = path.resolve(arg('out', path.join('out', meta.title.replace(/[\\/:*?"<>|]/g, '_') + '.mp4')));
 const tag = path.basename(metaFile, '.json').replace(/[\\/:*?"<>|]/g, '_');
 const workDir = path.join('out', 'work', tag);
@@ -217,7 +219,8 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const audioOffset = (resumeWall - recStartWall) / 1000;
 
   // ---- wait for the solo cycle to complete ----
-  const deadline = cap === Infinity ? Date.now() + 90 * 60 * 1000 : Date.now() + cap * 1000;
+  const limitMs = Math.min(cap === Infinity ? Infinity : cap * 1000, maxSec * 1000);
+  const deadline = Date.now() + (limitMs === Infinity ? 90 * 60 * 1000 : limitMs);
   let lastK = -1, wrapped = false, seenStatus = '';
   while (Date.now() < deadline) {
     await sleep(1000);
