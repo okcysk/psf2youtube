@@ -1,7 +1,7 @@
-// Make + upload a Short for an already-posted song (main video is downloaded
-// from its YouTube URL via yt-dlp). Used by the manual short.yml workflow.
+// Make + upload a Short for an already-posted song. The main video is
+// re-rendered locally (YouTube downloads are bot-blocked on CI runners).
 //   node scripts/make-posted-short.js <file.psf>
-// Env: YT_* (upload), PATH must contain yt-dlp; FFMPEG_PATH optional.
+// Env: YT_* (upload); needs Playwright chromium + ffmpeg like render-video.js.
 'use strict';
 const fs = require('fs');
 const path = require('path');
@@ -33,21 +33,15 @@ if (!fs.existsSync(cacheFile)) {
 const meta = JSON.parse(fs.readFileSync(cacheFile, 'utf8'));
 if (!meta.loop) { console.error('no loop detected'); process.exit(1); }
 
-// download the posted main video
+// Re-render the main video locally (YouTube download is bot-blocked on CI).
 fs.mkdirSync(OUT_DIR, { recursive: true });
-const mainMp4 = path.join(OUT_DIR, file.replace(/\.psf$/i, '') + '-main.mp4');
-console.log('downloading', entry.yt);
-let r = spawnSync('yt-dlp', [
-  '-f', 'bv*+ba/b', '--merge-output-format', 'mp4',
-  '-o', mainMp4, entry.yt,
-], { cwd: ROOT, stdio: 'inherit' });
-if (r.status !== 0) throw new Error('yt-dlp download failed');
-// yt-dlp names the output exactly as -o when merging to mp4
-if (!fs.existsSync(mainMp4)) throw new Error('downloaded file not found: ' + mainMp4);
-const src = mainMp4;
+const safe = file.replace(/\.psf$/i, '');
+const src = path.join(OUT_DIR, safe + '-main.mp4');
+console.log('rendering main video for', file);
+let r = spawnSync(process.execPath, [path.join('scripts', 'render-video.js'), cacheFile, '--out', src], { cwd: ROOT, stdio: 'inherit', env: process.env });
+if (r.status !== 0 || !fs.existsSync(src)) throw new Error('render failed');
 
 // build the short
-const safe = file.replace(/\.psf$/i, '');
 const shortMp4 = path.join(OUT_DIR, safe + '-short.mp4');
 r = spawnSync(process.execPath, [path.join('scripts', 'make-short.js'), cacheFile, src, shortMp4], { cwd: ROOT, stdio: 'inherit' });
 if (r.status !== 0) throw new Error('make-short failed');

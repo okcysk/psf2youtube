@@ -14,7 +14,7 @@ permissions:
 jobs:
   short:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 60
     env:
       SPCWEBPLAYER: ${{ github.workspace }}/spcWebPlayer
       FFMPEG_PATH: /usr/bin/ffmpeg
@@ -38,10 +38,8 @@ jobs:
       - name: Install ffmpeg
         run: sudo apt-get update && sudo apt-get install -y ffmpeg
 
-      - name: Install yt-dlp
-        run: |
-          curl -sL https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp -o /usr/local/bin/yt-dlp
-          chmod +x /usr/local/bin/yt-dlp
+      - name: Install Playwright chromium
+        run: npx playwright install chromium --with-deps
 
       - name: Download main video + build + upload Short
         run: node scripts/make-posted-short.js "${{ inputs.file }}"
