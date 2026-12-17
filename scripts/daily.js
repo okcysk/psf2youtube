@@ -165,6 +165,22 @@ function xText(meta, ytUrl, ep) {
       if (!xOk) entry.xtext = xtext;   // retried at the start of the next run
       state.history.push(entry);
       saveState(state);
+
+      // 5. Short video (best-effort: failure must not affect the main post)
+      try {
+        const shortMp4 = path.join(OUT_DIR, safe + '-short.mp4');
+        run(process.execPath, [path.join('scripts', 'make-short.js'), cachePath(file), mp4, shortMp4]);
+        const shortDescFile = path.join(OUT_DIR, safe + '.short-desc.txt');
+        fs.writeFileSync(shortDescFile, description(meta, ep) + '\n\n#Shorts');
+        const sup = spawnSync(process.execPath, [path.join('scripts', 'upload-youtube.js'), shortMp4, `パート別に聴いてみた #${ep}｜${meta.title} - ${meta.game}（30秒ショート）`, shortDescFile], { cwd: ROOT, encoding: 'utf8' });
+        if (sup.status === 0) {
+          const line = sup.stdout.trim().split('\n').pop();
+          entry.short = JSON.parse(line.slice(line.indexOf('{'))).url;
+          saveState(state);
+          console.log('short uploaded:', entry.short);
+        } else console.error('short upload failed:', (sup.stderr || sup.stdout || '').slice(-300));
+      } catch (e) { console.error('short failed:', e.message); }
+
       done = true;
       break;
     } catch (e) {
