@@ -58,15 +58,16 @@ const landFile = path.join(workDir, 'landscape.mp4');
 let r = spawnSync(ffmpegPath, ['-y', '-f', 'concat', '-safe', '0', '-i', listFile, '-c', 'copy', landFile], { stdio: 'inherit' });
 if (r.status !== 0) throw new Error('concat failed');
 
-// verticalize 9:16: blurred cover background + foreground on the left half
+// verticalize 9:16: keep only the left half of the frame (right side has no
+// useful info), scale it up over a blurred background
 fs.mkdirSync(path.dirname(outFile), { recursive: true });
 r = spawnSync(ffmpegPath, [
   '-y', '-i', landFile,
   '-filter_complex',
-  '[0:v]split=2[bg][fg];' +
-  '[bg]scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,boxblur=20:2,format=yuv420p[bgb];' +
-  '[fg]scale=540:-2:flags=lanczos,format=yuv420p[fgs];' +
-  '[bgb][fgs]overlay=0:(H-h)/2[v]',
+  '[0:v]split=2[bgsrc][fgsrc];' +
+  '[bgsrc]scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,boxblur=20:2,format=yuv420p[bgb];' +
+  '[fgsrc]crop=iw/2:ih:0:0,scale=1080:-2:flags=lanczos,format=yuv420p[fgs];' +
+  '[bgb][fgs]overlay=(W-w)/2:(H-h)/2[v]',
   '-map', '[v]', '-map', '0:a',
   '-c:v', 'libx264', '-crf', '20', '-preset', 'medium',
   '-c:a', 'copy', '-movflags', '+faststart',
